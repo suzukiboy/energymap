@@ -1,9 +1,9 @@
-import "@fontsource/alegreya/500.css";
-import "@fontsource/alegreya/700.css";
-import "@fontsource/alegreya/400-italic.css";
-import "@fontsource/alegreya-sans/400.css";
-import "@fontsource/alegreya-sans/500.css";
-import "@fontsource/alegreya-sans/700.css";
+import "@fontsource/alegreya/latin-500.css";
+import "@fontsource/alegreya/latin-700.css";
+import "@fontsource/alegreya/latin-400-italic.css";
+import "@fontsource/alegreya-sans/latin-400.css";
+import "@fontsource/alegreya-sans/latin-500.css";
+import "@fontsource/alegreya-sans/latin-700.css";
 import "./style.css";
 import { Globe, toVec, toLatLon, CMAP_STOPS } from "./globe.js";
 import { yearsAt, posOf, ERAS, EVENTS, TICKS, POIS } from "./content.js";
@@ -14,8 +14,17 @@ const $ = (s) => document.querySelector(s);
 const BASE = "data/";
 
 // ------------------------------------------------------------ Laden
+function fromB64(s) {
+  s = s.trim();
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s).buffer;
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
+
 async function loadAll() {
-  const files = ["model.json", "pattern_meta.json", "countries.json", "marine.json", "tracers.bin", "rotations.bin", "latfn.bin", "recent.bin"];
+  const files = ["model.json", "pattern_meta.json", "countries.json", "marine.json", "tracers.b64.txt", "rotations.b64.txt", "latfn.b64.txt", "recent.b64.txt"];
   const images = { earth: "earth.jpg", land: "landmask.png", cont: "contmask.png", relief: "relief.png" };
   const pats = ["pattern_habit.png", "pattern_rural.png", "pattern_modern.png", "pattern_pastoral.png", "region_q.png", "country_q.png", "marine_q.png"];
   const total = files.length + Object.keys(images).length + pats.length;
@@ -24,7 +33,7 @@ async function loadAll() {
   const get = async (f) => {
     const r = await fetch(BASE + f);
     if (!r.ok) throw new Error(`${f}: ${r.status}`);
-    const v = f.endsWith(".json") ? await r.json() : await r.arrayBuffer();
+    const v = f.endsWith(".json") ? await r.json() : fromB64(await r.text());
     tick();
     return v;
   };
@@ -228,7 +237,7 @@ function writeHash() {
     p.set("t", $("#time").value);
     p.set("k", [...state.sel].join(","));
     if (state.mode !== "cum") p.set("m", state.mode);
-    history.replaceState(null, "", "#" + p.toString());
+    try { history.replaceState(null, "", "#" + p.toString()); } catch { /* eingebettet: egal */ }
   }, 300);
 }
 function readHash() {

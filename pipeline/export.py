@@ -1,4 +1,7 @@
 """Export der Modelldaten für die Web-App (public/data)."""
+import base64
+import os
+
 import numpy as np
 
 from geo import PUBLIC, save_json
@@ -156,6 +159,15 @@ PRESETS = [
 ]
 
 
+def write_b64(name, data):
+    """Binärdaten als Base64-Text (wird von jedem statischen Hoster ausgeliefert)."""
+    with open(f"{PUBLIC}/{name}.b64.txt", "w") as f:
+        f.write(base64.b64encode(bytes(data)).decode("ascii"))
+    old = f"{PUBLIC}/{name}.bin"
+    if os.path.exists(old):
+        os.remove(old)
+
+
 def export_all(trc, rots, latq, comps, recent, Z, areaq, regq, STEPS, LO, HI, GT, RT, PATTERNS):
     n = len(trc["lat"])
     # ---------------- Krustenstücke
@@ -177,15 +189,15 @@ def export_all(trc, rots, latq, comps, recent, Z, areaq, regq, STEPS, LO, HI, GT
         pad = (-off) % 4
         buf += b"\0" * pad
         off += pad
-    open(f"{PUBLIC}/tracers.bin", "wb").write(bytes(buf))
+    write_b64("tracers", buf)
 
     # ---------------- Rotationen (Quaternionen, Int16)
     Q = rots["Q"]
-    open(f"{PUBLIC}/rotations.bin", "wb").write(np.round(np.clip(Q, -1, 1) * 32767).astype(np.int16).tobytes())
+    write_b64("rotations", np.round(np.clip(Q, -1, 1) * 32767).astype(np.int16).tobytes())
 
     # ---------------- Breitenfunktionen
     names = ["land", "warmland", "sea", "warmsea", "flat"]
-    open(f"{PUBLIC}/latfn.bin", "wb").write(np.stack([latq[k] for k in names]).astype(np.uint8).tobytes())
+    write_b64("latfn", np.stack([latq[k] for k in names]).astype(np.uint8).tobytes())
 
     # ---------------- Jüngste Zeit: dünn besetzte Tabellen
     series, rbuf, roff = [], bytearray(), 0
@@ -200,7 +212,7 @@ def export_all(trc, rots, latq, comps, recent, Z, areaq, regq, STEPS, LO, HI, GT
                     series.append({"comp": rc["id"], "region": r, "pattern": p, "kind": kind, "offset": roff})
                     rbuf += b
                     roff += len(b)
-    open(f"{PUBLIC}/recent.bin", "wb").write(bytes(rbuf))
+    write_b64("recent", rbuf)
 
     totals = {c["id"]: c["total"] for c in comps}
     totals.update({rc["id"]: float(rc["total"]) for rc in recent})
@@ -226,6 +238,5 @@ def export_all(trc, rots, latq, comps, recent, Z, areaq, regq, STEPS, LO, HI, GT
         "categories": cats, "presets": PRESETS,
     }
     save_json(f"{PUBLIC}/model.json", meta)
-    import os
-    for f in ["tracers.bin", "rotations.bin", "latfn.bin", "recent.bin", "model.json"]:
+    for f in ["tracers.b64.txt", "rotations.b64.txt", "latfn.b64.txt", "recent.b64.txt", "model.json"]:
         print(f"{f:14s} {os.path.getsize(f'{PUBLIC}/{f}') / 1024:8.1f} KB")

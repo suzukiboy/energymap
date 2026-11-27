@@ -1,0 +1,21 @@
+{
+  "name": "energymap",
+  "private": true,
+  "version": "1.0.0",
+  "description": "How many lives ended here? – 3D-Globus mit geschätzten Todeszahlen seit Beginn des Lebens",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@fontsource/alegreya": "^5.3.0",
+    "@fontsource/alegreya-sans": "^5.3.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.0"
+  }
+}

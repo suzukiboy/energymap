@@ -1,0 +1,7 @@
+pygplates>=1.0
+numpy
+scipy
+netCDF4
+pillow
+geonamescache
+matplotlib

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Energymap – How many lives ended here?</title>
+    <meta name="description" content="3D-Globus: Wie viele Lebewesen sind an jedem Ort der Erde schon gestorben? Menschen, Tiere, Dinosaurier, Mammuts, Mikroben – über 4 Milliarden Jahre und wandernde Kontinente." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='44' fill='%23131a2e'/><circle cx='50' cy='50' r='44' fill='none' stroke='%23f7a540' stroke-width='6'/><circle cx='38' cy='42' r='12' fill='%23f45d48'/><circle cx='62' cy='60' r='9' fill='%23ffd166'/></svg>" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="globe"></div>
+
+      <header id="topbar">
+        <div class="brand">
+          <h1>Energymap</h1>
+          <p class="tagline">How many lives ended here?</p>
+          <p class="tagline-de">Wie viele Leben sind an diesem Ort schon zu Ende gegangen?</p>
+        </div>
+        <nav>
+          <button id="btn-numbers" class="ghost">Zahlen &amp; Quellen</button>
+          <button id="btn-method" class="ghost">So wird gerechnet</button>
+        </nav>
+      </header>
+
+      <aside id="left" class="panel">
+        <div class="panel-head">
+          <h2>Was ist gestorben?</h2>
+          <button id="toggle-left" class="icon-btn" aria-label="Kategorien ein-/ausklappen">☰</button>
+        </div>
+        <div id="presets" class="chips"></div>
+        <div id="cats"></div>
+      </aside>
+
+      <div id="rightcol">
+      <aside id="right" class="panel">
+        <div id="summary"></div>
+        <div id="extremes">
+          <div class="ex-buttons">
+            <button id="btn-most" class="pill hot">🔥 Wo am meisten?</button>
+            <button id="btn-least" class="pill cold">🕊️ Wo fast nichts?</button>
+          </div>
+          <div id="ex-list"></div>
+        </div>
+        <div id="info" class="hidden"></div>
+      </aside>
+
+      <div id="legend" class="panel">
+        <div class="legend-top">
+          <div class="seg" role="tablist">
+            <button data-mode="cum" class="on">Insgesamt bis dahin</button>
+            <button data-mode="rate">Pro Jahr damals</button>
+          </div>
+          <label class="opacity">Deckkraft <input id="opacity" type="range" min="0.2" max="1" step="0.05" value="0.8" /></label>
+        </div>
+        <div id="legend-title"></div>
+        <canvas id="legend-bar" width="512" height="14"></canvas>
+        <div id="legend-labels"></div>
+        <div id="legend-note"></div>
+      </div>
+      </div>
+
+      <footer id="timeline">
+        <button id="play" class="icon-btn big" aria-label="Zeitreise abspielen">▶</button>
+        <div id="time-wrap">
+          <div id="time-label"><span id="time-main">heute</span><span id="time-sub"></span></div>
+          <div id="track">
+            <div id="eras"></div>
+            <div id="ticks"></div>
+            <input id="time" type="range" min="0" max="1000" step="1" value="1000" aria-label="Zeitpunkt" />
+          </div>
+        </div>
+      </footer>
+
+      <div id="paleo-note" class="hidden"></div>
+      <div id="labels"></div>
+      <div id="toast" class="hidden"></div>
+
+      <div id="loading">
+        <div class="spinner"></div>
+        <p id="loading-text">Lade Erdkruste, Plattenbewegungen und 4 Milliarden Jahre Geschichte …</p>
+        <div class="bar"><div id="loading-bar"></div></div>
+      </div>
+      <div id="busy" class="hidden"><div class="spinner small"></div><span>rechne …</span></div>
+    </div>
+
+    <dialog id="dlg-method"><div class="dlg-body" id="method-body"></div><button class="close" data-close>Schließen</button></dialog>
+    <dialog id="dlg-numbers"><div class="dlg-body" id="numbers-body"></div><button class="close" data-close>Schließen</button></dialog>
+    <dialog id="dlg-cat"><div class="dlg-body" id="cat-body"></div><button class="close" data-close>Schließen</button></dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

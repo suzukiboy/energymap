@@ -1,6 +1,7 @@
 """Export der Modelldaten für die Web-App (public/data)."""
 import base64
 import os
+import re
 
 import numpy as np
 
@@ -41,6 +42,11 @@ SRC = {
               "https://www.scientificamerican.com/article/early-human-population-size-genetic-diversity/"),
     "nogues": ("Nogués-Bravo et al. 2008, PLoS Biology: Mammut-Dichten 0,1–4 pro km²",
                "https://doi.org/10.1371/journal.pbio.0060079"),
+    "denisova": ("EarthSky: Denisova-Menschen lebten ~285 000 bis 25 000 Jahre vor heute",
+                 "https://earthsky.org/earth/extinct-humans-denisovans-tibet/"),
+    "naledi": ("Dirks et al. 2017, eLife: Homo naledi 335 000–236 000 Jahre alt",
+               "https://elifesciences.org/articles/24231"),
+    "hominins": ("Britannica: Zeittafel der menschlichen Vorfahren", "https://www.britannica.com/list/human-ancestors"),
     "irigoien": ("Irigoien et al. 2014: Biomasse der Tiefseefische",
                  "https://pmc.ncbi.nlm.nih.gov/articles/PMC3926006"),
 }
@@ -48,32 +54,88 @@ SRC = {
 C = []
 
 
+def nobreak(text):
+    """Tausendergruppen wie „20 000“ mit schmalem geschütztem Leerzeichen, damit sie nicht umbrechen."""
+    while True:
+        t = re.sub(r"(\d) (\d{3})(?!\d)", "\\1\u202f\\2", text)
+        if t == text:
+            return t
+        text = t
+
+
 def cat(id, name, icon, color, comps, rng, quality, info, src, parent=None, group=None, extinct=False):
+    info = nobreak(info)
     C.append(dict(id=id, name=name, icon=icon, color=color, comps=comps, range=rng, quality=quality,
                   info=info, sources=[{"t": SRC[s][0], "u": SRC[s][1]} for s in src], parent=parent,
                   group=group, extinct=extinct))
 
 
 D, Rc = "deep", "recent"
-G1, G2, G3, G4 = "Menschen & Haustiere", "Wirbeltiere", "Wirbellose", "Pflanzen & Mikroben"
+G0, G1, G2, G3, G4 = "Menschen und Vormenschen", "Nutztiere", "Wildtiere mit Wirbeln", "Wirbellose", "Pflanzen & Mikroben"
 
-cat("menschen", "Menschen (Gattung Homo)", "🧍", "#ff7a6b", [(Rc, "sapiens"), (Rc, "neandertaler"), (Rc, "fruehmenschen")],
-    [7.5e10, 1.3e11], "Schätzung",
-    "Alle Menschen-Arten zusammen. Fast alle davon sind Homo sapiens.", ["prb"], group=G1)
-cat("sapiens", "Homo sapiens", "🧑", "#ff7a6b", [(Rc, "sapiens")], [7e10, 1.15e11], "Schätzung",
+HOMO = ["sapiens", "neandertaler", "denisova", "heidelbergensis", "antecessor", "erectus", "habilis",
+        "floresiensis", "luzonensis", "naledi"]
+HOMO_COMPS = [(Rc, "sapiens"), (D, "neandertaler"), (D, "denisova"), (D, "heidelbergensis"), (D, "antecessor"),
+              (D, "erectus"), (D, "habilis"), (D, "floresiensis"), (D, "luzonensis"), (D, "naledi")]
+
+cat("homo", "Homo (Menschen)", "🧍", "#ff7a6b", HOMO_COMPS, [8e10, 1.4e11], "Schätzung",
+    "Alle Arten der Gattung Homo zusammen. Fast alle Toten davon sind Homo sapiens; alle älteren Menschenarten "
+    "zusammen kommen nach diesen Annahmen auf einige Milliarden.", ["prb"], group=G0)
+cat("sapiens", "Homo sapiens (wir)", "🧑", "#ff7a6b", [(Rc, "sapiens")], [7e10, 1.15e11], "Schätzung",
     "Rund 117 Mrd. Menschen wurden seit etwa 190 000 v. Chr. geboren (PRB); abzüglich der heute "
     "Lebenden sind etwa 109 Mrd. gestorben. Die räumliche Verteilung folgt der Bevölkerungsgeschichte "
     "der Kontinente (HYDE) und innerhalb davon dem heutigen ländlichen Siedlungsmuster; vor der "
     "Landwirtschaft dem Lebensraum von Jägern und Sammlern (inkl. damals trockener Schelfe).",
-    ["prb", "hyde"], parent="menschen")
-cat("neandertaler", "Neandertaler", "🪨", "#e3926f", [(Rc, "neandertaler")], [5e7, 1.2e9], "grobe Annahme",
-    "Annahme: ~20 000 Neandertaler gleichzeitig (Schätzungen 5 000–70 000), Lebenserwartung ~20 Jahre, "
-    "300 000 bis 40 000 Jahre vor heute in Europa und West-/Zentralasien.", ["bocquet"], parent="menschen", extinct=True)
-cat("fruehmenschen", "Frühmenschen (Homo erectus u. a.)", "🦴", "#c98b6b", [(Rc, "fruehmenschen")], [1e9, 1.2e10],
-    "grobe Annahme",
-    "Annahme: ~30 000 Individuen gleichzeitig (Genetik spricht für höchstens ~55 000), Lebenserwartung "
-    "~18 Jahre, von 1,9 Mio. bis 110 000 Jahre vor heute in Afrika, Asien und Europa.", ["jorde"],
-    parent="menschen", extinct=True)
+    ["prb", "hyde"], parent="homo")
+cat("neandertaler", "Neandertaler", "🪨", "#e3926f", [(D, "neandertaler")], [5e7, 1.2e9], "grobe Annahme",
+    "Homo neanderthalensis. Annahme: ~20 000 Neandertaler gleichzeitig (Schätzungen 5 000–70 000), "
+    "Lebenserwartung ~20 Jahre, 300 000 bis 40 000 Jahre vor heute in Europa und West-/Zentralasien, verteilt um rund 17 Fundstellen von Gibraltar bis zum Altai.",
+    ["bocquet"], parent="homo", extinct=True)
+cat("denisova", "Denisova-Mensch", "🏔️", "#d98a73", [(D, "denisova")], [3e7, 2e9], "grobe Annahme",
+    "Asiatische Schwestergruppe der Neandertaler, bekannt aus dem Altai, aus Tibet, Nordchina, Taiwan und Laos, "
+    "etwa 300 000 bis 25 000 Jahre vor heute. Annahme: ~15 000 gleichzeitig, Lebenserwartung ~20 Jahre, verteilt um diese Fundstellen. Erbgutspuren in heutigen Menschen deuten darauf hin, dass sie auch in Südostasien lebten.",
+    ["denisova", "hominins"], parent="homo", extinct=True)
+cat("heidelbergensis", "Homo heidelbergensis", "🪵", "#d0946a", [(D, "heidelbergensis")], [1e8, 5e9], "grobe Annahme",
+    "Benannt nach dem Unterkiefer von Mauer bei Heidelberg; etwa 600 000 bis 200 000 Jahre vor heute in Afrika "
+    "und Europa, gilt als möglicher Vorfahr von Neandertalern und uns. Annahme: ~30 000 gleichzeitig, "
+    "Lebenserwartung ~18 Jahre, verteilt um Fundstellen wie Mauer, Boxgrove, Tautavel, Petralona, Bodo und Kabwe.", ["hominins"], parent="homo", extinct=True)
+cat("antecessor", "Homo antecessor", "🦴", "#c98f72", [(D, "antecessor")], [1e7, 5e8], "grobe Annahme",
+    "Aus der Sierra de Atapuerca in Spanien, etwa 1,2 Mio. bis 800 000 Jahre vor heute; einer der frühesten "
+    "Menschen in Europa. Annahme: ~5 000 gleichzeitig, Lebenserwartung ~18 Jahre, verteilt um Atapuerca und "
+    "Happisburgh in England, wo ähnlich alte Fußspuren gefunden wurden.", [], parent="homo", extinct=True)
+cat("erectus", "Homo erectus", "🔥", "#c98b6b", [(D, "erectus")], [5e8, 1e10], "grobe Annahme",
+    "Von etwa 1,9 Mio. bis 110 000 Jahre vor heute in Afrika und Asien, die letzten auf Java; der erste Mensch "
+    "außerhalb Afrikas. Annahme: ~25 000 gleichzeitig, Lebenserwartung ~18 Jahre (die Genetik spricht für "
+    "höchstens ~55 000 frühe Menschen). Verteilt um Fundstellen von Südafrika über Dmanisi in Georgien bis "
+    "China und Java.", ["jorde", "hominins"], parent="homo", extinct=True)
+cat("habilis", "Homo habilis", "🔨", "#bf8a70", [(D, "habilis")], [1e8, 4e9], "grobe Annahme",
+    "Homo habilis und Homo rudolfensis, die frühesten Menschen (der älteste Homo-Fund ist ~2,8 Mio. Jahre alt), "
+    "etwa 2,4 bis 1,5 Mio. Jahre vor heute in Ost- und Südafrika. Annahme: ~15 000 gleichzeitig, "
+    "Lebenserwartung ~16 Jahre, verteilt um die Fundstellen in Äthiopien, Kenia, Tansania, Malawi und Südafrika.", ["hominins"], parent="homo", extinct=True)
+cat("floresiensis", "Homo floresiensis („Hobbit“)", "🏝️", "#d6a07a", [(D, "floresiensis")], [1e7, 3e8], "grobe Annahme",
+    "Rund einen Meter großer Mensch von der indonesischen Insel Flores, etwa 700 000 bis 50 000 Jahre vor heute. "
+    "Annahme: auf der kleinen Insel ~2 000 gleichzeitig, Lebenserwartung ~20 Jahre.", ["hominins"], parent="homo", extinct=True)
+cat("luzonensis", "Homo luzonensis", "🌴", "#d39d80", [(D, "luzonensis")], [5e6, 3e8], "grobe Annahme",
+    "Von der philippinischen Insel Luzon; die Fossilien sind mindestens 50 000 Jahre alt, Steinwerkzeuge auf "
+    "Luzon 709 000 Jahre. Annahme: ~1 500 gleichzeitig, 700 000 bis 50 000 Jahre vor heute.", [],
+    parent="homo", extinct=True)
+cat("naledi", "Homo naledi", "🕳️", "#c79a82", [(D, "naledi")], [1e7, 5e8], "grobe Annahme",
+    "Aus der Rising-Star-Höhle in Südafrika: kleines Gehirn, aber die Fossilien sind nur 335 000 bis 236 000 "
+    "Jahre alt. Annahme: die Art lebte ~500 000 bis 230 000 Jahre vor heute rund um die Höhle, ~5 000 gleichzeitig.",
+    ["naledi"], parent="homo", extinct=True)
+cat("australopithecus", "Australopithecus („Lucy“)", "🦶", "#b88866", [(D, "australopithecus")], [1e9, 3e10], "grobe Annahme",
+    "Vormenschen-Gattung mit mehreren Arten, darunter „Lucy“ (A. afarensis), etwa 4,2 bis 2,0 Mio. Jahre vor heute "
+    "in Ost- und Südafrika und im Tschad; sie gingen aufrecht, kletterten aber noch viel. Annahme: ~50 000 "
+    "gleichzeitig, Lebenserwartung ~15 Jahre, verteilt um die Fundstellen von Kanapoi und Hadar bis Taung.", ["hominins"], group=G0, extinct=True)
+cat("paranthropus", "Paranthropus", "🥜", "#a98468", [(D, "paranthropus")], [4e8, 1.5e10], "grobe Annahme",
+    "Robuste Vormenschen mit riesigen Backenzähnen (P. boisei, der „Nussknacker-Mensch“), etwa 2,6 bis 1,2 Mio. "
+    "Jahre vor heute in Ost- und Südafrika, zeitgleich mit den ersten Homo. Annahme: ~30 000 gleichzeitig, Lebenserwartung ~15 Jahre, "
+    "verteilt um die Fundstellen in Äthiopien, Kenia, Tansania, Malawi und Südafrika.",
+    ["hominins"], group=G0, extinct=True)
+cat("ardipithecus", "Ardipithecus und frühere", "🌳", "#9c8a66", [(D, "ardipithecus")], [3e8, 2e10], "grobe Annahme",
+    "Ardipithecus („Ardi“, 5,8–4,4 Mio. Jahre) und die noch älteren möglichen Vormenschen Orrorin (Kenia, "
+    "~6 Mio. Jahre) und Sahelanthropus (Tschad, ~7 Mio. Jahre). Annahme: ~20 000 gleichzeitig, "
+    "Lebenserwartung ~15 Jahre, verteilt um diese drei Fundgebiete.", ["hominins"], group=G0, extinct=True)
 
 cat("nutztiere", "Nutztiere", "🐄", "#f2b84b", [(Rc, "nutztiere"), (Rc, "huehner")], [2e12, 4e12], "Schätzung",
     "Geschlachtete Säugetiere und Hühner seit Beginn der Landwirtschaft.", ["fao"], group=G1)
@@ -152,8 +214,8 @@ cat("mikroben", "Mikroorganismen", "🦠", "#9ee6d0", [(D, "mikroben_meer"), (D,
 
 PRESETS = [
     {"id": "alles", "name": "Alles", "cats": [c["id"] for c in C if c["parent"] is None]},
-    {"id": "tiere", "name": "Alle Tiere", "cats": [c["id"] for c in C if c["parent"] is None and c["group"] in (G1, G2, G3)]},
-    {"id": "menschen", "name": "Menschen", "cats": ["menschen"]},
+    {"id": "tiere", "name": "Alle Tiere", "cats": [c["id"] for c in C if c["parent"] is None and c["group"] in (G0, G1, G2, G3)]},
+    {"id": "menschen", "name": "Menschen", "cats": [c["id"] for c in C if c["parent"] is None and c["group"] == G0]},
     {"id": "ausgestorben", "name": "Ausgestorben", "cats": [c["id"] for c in C if c["extinct"] and
                                                              (c["parent"] is None or not next(p for p in C if p["id"] == c["parent"])["extinct"])]},
 ]
@@ -222,7 +284,9 @@ def export_all(trc, rots, latq, comps, recent, Z, areaq, regq, STEPS, LO, HI, GT
     for c in C:
         tot = sum(totals[i] for _, i in c["comps"])
         sh = sum(shown[i] for _, i in c["comps"])
-        cats.append({**c, "total": tot, "shownFraction": sh / tot if tot > 0 else 0})
+        kids = [k for k in C if k["parent"] == c["id"]]
+        sum_kids = bool(kids) and sorted(i for k in kids for _, i in k["comps"]) == sorted(i for _, i in c["comps"])
+        cats.append({**c, "total": tot, "shownFraction": sh / tot if tot > 0 else 0, "sumOfChildren": sum_kids})
 
     meta = {
         "version": 1,

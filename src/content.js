@@ -132,6 +132,12 @@ export const POIS = [
     text: "Eine der am längsten und dichtesten besiedelten Gegenden der Welt. Hier sind besonders viele Menschen gestorben." },
   { name: "Doggerland (Nordsee)", lat: 54.6, lon: 2.8,
     text: "Bis vor rund 8 000 Jahren war hier Land. Fischer ziehen bis heute Mammutknochen und Steinzeit-Werkzeuge aus dem Meer." },
+  { name: "Hadar (Äthiopien)", lat: 11.1, lon: 40.58,
+    text: "Fundort von „Lucy“, einem rund 3,2 Mio. Jahre alten Skelett der Vormenschen-Art Australopithecus afarensis." },
+  { name: "Liang Bua (Flores)", lat: -8.53, lon: 120.46,
+    text: "In dieser Höhle wurde 2003 der „Hobbit“ Homo floresiensis gefunden, ein nur rund einen Meter großer Mensch." },
+  { name: "Denisova-Höhle (Altai)", lat: 51.4, lon: 84.68,
+    text: "Aus einem Fingerknochen aus dieser Höhle wurde 2010 eine bis dahin unbekannte Menschenform bestimmt: der Denisova-Mensch." },
   { name: "Burgess-Schiefer (Kanada)", lat: 51.43, lon: -116.47,
     text: "Weltberühmte Fossilien weichhäutiger Meerestiere aus dem Kambrium, rund 508 Mio. Jahre alt." },
 ];

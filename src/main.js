@@ -168,7 +168,18 @@ function renderCats() {
   for (const g of groups) {
     const gd = document.createElement("div");
     gd.className = "group";
-    gd.innerHTML = `<h3>${g}</h3>`;
+    gd.dataset.group = g;
+    gd.innerHTML = `<h3><label class="gtoggle"><input type="checkbox" class="gcb" aria-label="${g} alle ein- oder ausschalten"><span>${g}</span></label></h3>`;
+    const gcb = gd.querySelector(".gcb");
+    gcb.addEventListener("change", () => {
+      for (const t of cats.filter((c) => c.group === g && !c.parent)) {
+        if (gcb.checked) state.sel.add(t.id);
+        else state.sel.delete(t.id);
+        for (const ch of cats.filter((x) => x.parent === t.id)) state.sel.delete(ch.id);
+      }
+      syncCats();
+      onSelection();
+    });
     for (const c of cats.filter((x) => x.group === g && !x.parent)) {
       gd.appendChild(catRow(c, false));
       for (const ch of cats.filter((x) => x.parent === c.id)) gd.appendChild(catRow(ch, true));
@@ -214,6 +225,14 @@ function syncCats() {
     cb.checked = state.sel.has(c.id) || implied;
     row.classList.toggle("implied", !!implied);
   }
+  for (const gd of document.querySelectorAll(".group")) {
+    const tops = cats.filter((c) => c.group === gd.dataset.group && !c.parent);
+    const on = tops.filter((t) => state.sel.has(t.id)).length;
+    const partial = tops.some((t) => !state.sel.has(t.id) && cats.some((x) => x.parent === t.id && state.sel.has(x.id)));
+    const cb = gd.querySelector(".gcb");
+    cb.checked = on === tops.length;
+    cb.indeterminate = !cb.checked && (on > 0 || partial);
+  }
   const tops = cats.filter((c) => !c.parent).map((c) => c.id);
   for (const b of document.querySelectorAll("#presets .chip")) {
     const p = [...M.presets, { id: "nichts", cats: [] }].find((x) => x.id === b.dataset.preset);
@@ -247,7 +266,9 @@ function readHash() {
     if (isFinite(la) && isFinite(lo)) { globe.controls.autoRotate = false; globe.camera.position.copy(toVec(la, lo).multiplyScalar(globe.camera.position.length())); }
   }
   if (!p.has("t") && !p.has("k")) return false;
-  if (p.has("k")) state.sel = new Set(p.get("k").split(",").filter((id) => catById[id]));
+  // umbenannte Kategorien aus älteren geteilten Links
+  const renamed = { menschen: "homo", fruehmenschen: "erectus" };
+  if (p.has("k")) state.sel = new Set(p.get("k").split(",").map((id) => renamed[id] || id).filter((id) => catById[id]));
   if (p.get("m") === "rate") {
     state.mode = "rate";
     document.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("on", x.dataset.mode === "rate"));
@@ -359,7 +380,11 @@ async function showInfo(hit, refresh) {
   const el = $("#info");
   el.classList.remove("hidden");
   if (window.innerWidth < 900) $("#right").classList.remove("collapsed-mobile");
-  const list = effectiveCats();
+  const list = [];
+  for (const c of effectiveCats()) {
+    if (c.sumOfChildren) list.push(...cats.filter((x) => x.parent === c.id));
+    else list.push(c);
+  }
   const q = Math.min(719, Math.floor((90 - hit.lat) / 0.25)) * 1440 + Math.min(1439, Math.floor((hit.lon + 180) / 0.25));
   const r = await ask({ type: "point", i: hit.i, q, T: state.T, mode: state.mode,
     cats: list.map((c) => ({ id: c.id, ...compsOf([c]) })) });
@@ -369,13 +394,15 @@ async function showInfo(hit, refresh) {
     r.age >= 1000 ? `Kontinentalkruste, älter als 1 Mrd. Jahre` : `Kontinentalkruste, im Modell seit ${fmtAgeMa(r.age)}`;
   const unit = state.mode === "cum" ? "" : " und Jahr";
   let rows = "";
-  const sorted = r.res.slice().sort((a, b) => b.v - a.v);
+  const sorted = r.res.filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const maxv = sorted.length ? sorted[0].v : 0;
-  for (const x of sorted) {
+  const hidden = Math.max(0, sorted.length - 12);
+  for (const x of sorted.slice(0, 12)) {
     const c = catById[x.id];
     const w = maxv > 0 && x.v > 0 ? Math.max(2, (Math.log10(x.v) - Math.log10(maxv) + 12) / 12 * 100) : 0;
     rows += `<tr><td>${c.icon} ${c.name}<div class="bar" style="width:${w}%"></div></td><td class="v">${fmtDensity(x.v)}</td></tr>`;
   }
+  if (hidden) rows += `<tr><td colspan="2" class="v" style="text-align:left">und ${hidden} weitere mit weniger</td></tr>`;
   const perM2 = tot / 1e6;
   let fun = "";
   if (state.mode === "cum" && tot > 0) {
@@ -616,14 +643,16 @@ async function start() {
 
   await ready;
   window.__em = { ask, state, M, globe };
-  if (!readHash()) {
+  const fromLink = readHash();
+  if (!fromLink) {
     const alles = M.presets.find((p) => p.id === "alles");
     state.sel = new Set(alles.cats);
     syncCats();
     setSlider(1);
   }
   $("#loading").classList.add("done");
-  showToast();
+  // Der Einstiegshinweis beschreibt die Ansicht „Alles“; bei geteilten Links mit eigener Auswahl nicht zeigen
+  if (!fromLink) showToast();
 }
 
 function showToast() {

@@ -70,6 +70,9 @@ nav { display: flex; gap: 8px; }
 #cats { overflow: auto; padding: 6px 8px 14px; flex: 1; }
 .group { margin-top: 10px; }
 .group > h3 { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 15px; color: var(--ash); margin: 6px 8px 4px; }
+.gtoggle { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.gtoggle input { accent-color: var(--ember); width: 15px; height: 15px; margin: 0; }
+.gtoggle:hover span { color: var(--bone-dim); }
 .cat { display: grid; grid-template-columns: 20px 22px 1fr auto 22px; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; }
 .cat:hover { background: rgba(235, 227, 210, 0.05); }
 .cat.child { padding-left: 28px; grid-template-columns: 20px 22px 1fr auto 22px; }

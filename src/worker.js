@@ -15,6 +15,38 @@ let recentSeries = new Map(); // comp -> [{r,p,kind,data}]
 let Z;
 const NQ = 1440 * 720;
 
+// Verbreitungsgebiet: Liste von Boxen [lonMin, lonMax, latMin, latMax, weicher Rand in Grad];
+// 1 innerhalb, linear abfallend über den Rand (wie box_weight in pipeline/04_model.py)
+function boxWeight(lo, la, boxes) {
+  let w = 0;
+  for (const b of boxes) {
+    const [x0, x1, y0, y1] = b;
+    const tp = b.length > 4 ? b[4] : 0;
+    let dx;
+    if (x1 <= 180) dx = Math.max(x0 - lo, lo - x1, 0);
+    else dx = lo >= x0 || lo <= x1 - 360 ? 0 : Math.min(lo - (x1 - 360), x0 - lo);
+    const d = Math.max(dx, Math.max(y0 - la, la - y1, 0));
+    const bw = tp <= 0 ? (d <= 0 ? 1 : 0) : Math.min(1, Math.max(0, 1 - d / tp));
+    if (bw > w) w = bw;
+  }
+  return w;
+}
+
+// Fundstellen [lon, lat, sigma]: Gauß-Glocke um jede Fundstelle, ab 3 sigma null (wie site_weight in 04_model.py)
+function siteWeight(lo, la, sites) {
+  const R = Math.PI / 180;
+  const sla = Math.sin(la * R), cla = Math.cos(la * R);
+  let w = 0;
+  for (const [x, y, sg] of sites) {
+    const yr = y * R;
+    const cosd = sla * Math.sin(yr) + cla * Math.cos(yr) * Math.cos(lo * R - x * R);
+    const d = Math.acos(Math.max(-1, Math.min(1, cosd))) / R;
+    const sw = d <= 3 * sg ? Math.exp(-0.5 * (d / sg) * (d / sg)) : 0;
+    if (sw > w) w = sw;
+  }
+  return w;
+}
+
 function toF32(buf, layout, name) {
   const L = layout.find((x) => x.name === name);
   const T = { float32: Float32Array, uint16: Uint16Array, uint8: Uint8Array }[L.type];
@@ -81,16 +113,17 @@ function init(d) {
     const comp = { ...c, a: Float64Array.from(c.a), mult: null, C0: null };
     comp.Y = c.logY.map((v) => (v < -90 ? 0 : Math.pow(10, v)));
     comp.R = c.logRate.map((v) => (v < -90 ? 0 : Math.pow(10, v)));
-    if (c.region || c.box) {
+    if (c.region || c.box || c.sites) {
       const m = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         let v = c.region ? c.region[region[i]] : 1;
         if (c.box) {
           const r = Math.floor(i / 360), cc = i % 360;
-          const la = 89.5 - r, lo = -179.5 + cc;
-          const [x0, x1, y0, y1] = c.box;
-          const inLon = x1 <= 180 ? lo >= x0 && lo <= x1 : lo >= x0 || lo <= x1 - 360;
-          if (!(inLon && la >= y0 && la <= y1)) v = 0;
+          v *= boxWeight(-179.5 + cc, 89.5 - r, c.box);
+        }
+        if (c.sites && v > 0) {
+          const r = Math.floor(i / 360), cc = i % 360;
+          v *= siteWeight(-179.5 + cc, 89.5 - r, c.sites);
         }
         m[i] = v;
       }

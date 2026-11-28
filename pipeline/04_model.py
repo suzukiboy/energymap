@@ -136,9 +136,43 @@ DEEP = []  # Komponenten des Tiefenzeit-Modells
 
 
 def comp(id, rate, land=(0, "land"), sea=(0, "sea"), shelf=1.0, ice=0.0, shelf_boost=0.0,
-         region=None, box=None):
+         region=None, box=None, sites=None):
+    """box: [lonMin, lonMax, latMin, latMax, weicher Rand in Grad] oder eine Liste solcher Boxen.
+    sites: Fundstellen [lon, lat, sigma in Grad]; das Gewicht fällt um jede Fundstelle glockenförmig ab."""
+    if box is not None and isinstance(box[0], (int, float)):
+        box = [box]
     DEEP.append(dict(id=id, rate=pw(rate), land_w=land[0], land_fn=land[1], sea_w=sea[0], sea_fn=sea[1],
-                     shelf_w=shelf, ice_w=ice, shelf_boost=shelf_boost, region=region, box=box))
+                     shelf_w=shelf, ice_w=ice, shelf_boost=shelf_boost, region=region, box=box, sites=sites))
+
+
+def box_weight(lon, lat, boxes):
+    """Gewicht 0..1: 1 innerhalb einer Box, linear abfallend über den weichen Rand."""
+    w = np.zeros(len(lon))
+    for b in boxes:
+        x0, x1, y0, y1 = b[:4]
+        tp = b[4] if len(b) > 4 else 0
+        if x1 <= 180:
+            dx = np.maximum(np.maximum(x0 - lon, lon - x1), 0)
+        else:
+            inside = (lon >= x0) | (lon <= x1 - 360)
+            dx = np.where(inside, 0, np.minimum(lon - (x1 - 360), x0 - lon))
+        dy = np.maximum(np.maximum(y0 - lat, lat - y1), 0)
+        d = np.maximum(dx, dy)
+        bw = (d <= 0).astype(float) if tp <= 0 else np.clip(1 - d / tp, 0, 1)
+        w = np.maximum(w, bw)
+    return w
+
+
+def site_weight(lon, lat, sites):
+    """Gewicht 0..1 um Fundstellen: Gauß-Glocke mit Breite sigma (Großkreis-Grad), ab 3 sigma null."""
+    w = np.zeros(len(lon))
+    la, lo = np.radians(lat), np.radians(lon)
+    for x, y, sg in sites:
+        yr = np.radians(y)
+        cosd = np.sin(la) * np.sin(yr) + np.cos(la) * np.cos(yr) * np.cos(lo - np.radians(x))
+        d = np.degrees(np.arccos(np.clip(cosd, -1.0, 1.0)))
+        w = np.maximum(w, np.where(d <= 3 * sg, np.exp(-0.5 * (d / sg) ** 2), 0.0))
+    return w
 
 
 # --- Mikroorganismen: Gesamtzahl je ~3×10^39 (Crockford et al. 2023: 10^39–10^40)
@@ -189,7 +223,7 @@ comp("reptilien", [(0, 1.7e11), (310, 1.7e11), (315, 0.0)], land=(1, "warmland")
 comp("dinosaurier", [(66, 7.5e8), (201, 7.5e8), (205, 1.5e8), (233, 0.0)], land=(1, "land"))
 # --- T. rex: 2,5 Mrd. insgesamt (Marshall et al. 2021), ~68,4–66,0 Mio. J., West-Nordamerika (Laramidia)
 comp("trex", [(66.0, 2.5e9 / 2.4e6), (68.4, 2.5e9 / 2.4e6)], land=(1, "flat"),
-     region=regions("Nordamerika"), box=[-128, -100, 28, 62])
+     region=regions("Nordamerika"), box=[-128, -100, 28, 62, 3])
 # --- Vögel (wild): ~5×10^10 (Callaghan et al. 2021), Lebensdauer ~2 J.; ab ~150 Mio. J.
 comp("voegel", [(0, 2.5e10), (50, 2.5e10), (66, 2.5e9), (150, 2.5e9), (150.01, 0.0)],
      land=(1, "land"), sea=(0.05, "sea"))
@@ -213,6 +247,117 @@ comp("saebel_nordamerika", [(0.010, 0), (0.011, 3750), (12, 3750), (12.01, 0)], 
      region=regions("Nordamerika", "Mittelamerika"))
 comp("saebel_suedamerika", [(0.010, 0), (0.011, 1250), (2.5, 1250), (2.51, 0)], land=(1, "land"),
      region=regions("Südamerika"))
+
+# --- Menschenarten und Vormenschen-Gattungen
+#     Tote/Jahr = gleichzeitig Lebende ÷ Lebenserwartung (grobe Annahmen, siehe export.py).
+#     Verteilt um die Fundstellen: Gauß-Glocke mit Breite sigma, ab 3 sigma null (Fundstellen [lon, lat]).
+def around(points, sigma):
+    return [[x, y, sigma] for x, y in points]
+
+
+# Neandertaler: ~20 000 Ind. (Schätzungen 5 000–70 000), LE 20 J., ~300 000–40 000 J. vor heute
+comp("neandertaler", [(0.039, 0), (0.040, 1000), (0.30, 1000)], land=(1, "land"),
+     sites=around([(6.95, 51.23),      # Neandertal (Feldhofer Grotte)
+                   (4.67, 50.48),      # Spy
+                   (-3.45, 53.20),     # Pontnewydd
+                   (1.0, 44.95),       # La Ferrassie, Le Moustier, La Chapelle-aux-Saints
+                   (-5.35, 36.13),     # Gibraltar
+                   (-5.33, 43.38),     # El Sidrón
+                   (-8.6, 39.5),       # Almonda, Portugal
+                   (13.08, 41.23),     # Grotta Guattari, Circeo
+                   (16.55, 40.83),     # Altamura
+                   (15.87, 46.16),     # Krapina, Vindija
+                   (16.75, 49.40),     # Kůlna
+                   (34.2, 44.95),      # Kiik-Koba, Krim
+                   (40.0, 44.17),      # Mezmaiskaja, Kaukasus
+                   (35.0, 32.6),       # Kebara, Amud, Tabun
+                   (44.2, 36.83),      # Shanidar
+                   (67.3, 38.2),       # Teshik-Tash
+                   (83.0, 51.4)],      # Chagyrskaja, Okladnikov (Altai)
+                  4.0))
+# Homo erectus: ~25 000, LE 18, ~1,9 Mio.–110 000 J.
+comp("erectus", [(0.11, 1389), (1.9, 1389)], land=(1, "land"),
+     sites=around([(27.73, -26.0),     # Drimolen, Swartkrans (ältester H. erectus, 2,04 Mio.)
+                   (35.35, -2.99),     # Olduvai
+                   (36.0, 4.0),        # Turkana-Becken („Turkana-Junge“)
+                   (40.5, 10.4),       # Middle Awash (Daka)
+                   (0.35, 35.42),      # Tighennif, Algerien
+                   (-7.6, 33.6),       # Casablanca (Thomas Quarry)
+                   (35.55, 32.68),     # Ubeidiya
+                   (44.34, 41.33),     # Dmanisi
+                   (77.9, 22.85),      # Hathnora, Narmada-Tal
+                   (101.87, 25.68),    # Yuanmou
+                   (109.2, 34.2),      # Lantian
+                   (115.92, 39.69),    # Zhoukoudian („Peking-Mensch“)
+                   (118.2, 31.7),      # Hexian
+                   (111.0, -7.4)],     # Java: Sangiran, Trinil, Ngandong
+                  5.0))
+# Denisova: ~15 000 Ind., LE 20 J., ~300 000–25 000 J. vor heute
+comp("denisova", [(0.025, 750), (0.30, 750)], land=(1, "land"),
+     sites=around([(84.68, 51.40),     # Denisova-Höhle, Altai
+                   (102.57, 35.45),    # Baishiya-Karsthöhle, Tibet
+                   (126.63, 45.75),    # Harbin
+                   (119.6, 23.5),      # Penghu-Kanal, Taiwan
+                   (103.41, 20.21)],   # Tam Ngu Hao 2, Laos
+                  5.0))
+# Homo heidelbergensis: ~30 000, LE 18, ~600 000–200 000 J. (Britannica)
+comp("heidelbergensis", [(0.2, 1667), (0.6, 1667)], land=(1, "land"),
+     sites=around([(8.80, 49.34),      # Mauer bei Heidelberg
+                   (-0.71, 50.86),     # Boxgrove
+                   (2.75, 42.81),      # Caune de l'Arago, Tautavel
+                   (13.51, 41.55),     # Ceprano
+                   (23.16, 40.37),     # Petralona
+                   (40.5, 10.4),       # Bodo, Middle Awash
+                   (35.1, -3.0),       # Ndutu
+                   (28.45, -14.44),    # Kabwe (Broken Hill)
+                   (18.15, -33.08)],   # Elandsfontein
+                  6.0))
+# Homo antecessor: ~5 000, LE 18, ~1,2–0,8 Mio. J.
+comp("antecessor", [(0.8, 278), (1.2, 278)], land=(1, "land"),
+     sites=around([(-3.52, 42.35),     # Gran Dolina, Atapuerca
+                   (1.53, 52.82)],     # Happisburgh (Fußspuren)
+                  4.0))
+# Homo habilis/rudolfensis: ~15 000, LE 16, ~2,4–1,5 Mio. J.
+comp("habilis", [(1.5, 938), (2.4, 938)], land=(1, "land"), region=regions("Afrika"),
+     sites=around([(40.98, 11.43),     # Ledi-Geraru (ältester Homo, 2,8 Mio.)
+                   (40.58, 11.10),     # Hadar
+                   (36.0, 4.5),        # Omo und Turkana-Becken
+                   (35.35, -2.99),     # Olduvai
+                   (33.9, -10.0),      # Uraha, Malawi
+                   (27.73, -26.02)],   # Sterkfontein
+                  4.0))
+# Homo floresiensis: ~2 000, LE 20, ~700 000–50 000 J., nur Flores
+comp("floresiensis", [(0.05, 100), (0.7, 100)], land=(1, "flat"), region=regions("Südostasien"), box=[119.5, 123.5, -9.2, -8.0])
+# Homo luzonensis: ~1 500, LE 20, ~700 000–50 000 J., nur Luzon
+comp("luzonensis", [(0.05, 75), (0.7, 75)], land=(1, "flat"), region=regions("Südostasien"), box=[119.5, 124.5, 12.5, 18.7])
+# Homo naledi: ~5 000, LE 18, Annahme ~500 000–230 000 J.
+comp("naledi", [(0.23, 278), (0.5, 278)], land=(1, "land"), region=regions("Afrika"),
+     sites=around([(27.73, -26.02)], 2.5))   # Rising-Star-Höhle
+# Australopithecus: ~50 000 (mehrere Arten), LE 15, ~4,2–2,0 Mio. J.
+comp("australopithecus", [(2.0, 3333), (4.2, 3333)], land=(1, "land"), region=regions("Afrika"),
+     sites=around([(36.07, 2.32),      # Kanapoi (A. anamensis)
+                   (40.58, 11.10),     # Hadar („Lucy“)
+                   (36.0, 3.8),        # Turkana-Becken
+                   (35.20, -3.23),     # Laetoli
+                   (18.5, 16.0),       # Koro Toro, Tschad (A. bahrelghazali)
+                   (24.75, -27.62),    # Taung
+                   (27.73, -26.02),    # Sterkfontein, Malapa
+                   (29.18, -24.15)],   # Makapansgat
+                  5.0))
+# Paranthropus: ~30 000, LE 15, ~2,6–1,2 Mio. J.
+comp("paranthropus", [(1.2, 2000), (2.6, 2000)], land=(1, "land"), region=regions("Afrika"),
+     sites=around([(36.0, 4.5),        # Omo und Turkana-Becken („Black Skull“)
+                   (37.43, 5.35),      # Konso
+                   (35.35, -2.99),     # Olduvai („Nussknacker-Mensch“)
+                   (33.9, -10.0),      # Malema, Malawi
+                   (27.73, -26.0)],    # Swartkrans, Kromdraai, Drimolen
+                  4.0))
+# Ardipithecus, Orrorin, Sahelanthropus: ~20 000, LE 15, ~7,2–4,4 Mio. J.
+comp("ardipithecus", [(4.4, 1333), (7.2, 1333)], land=(1, "land"), region=regions("Afrika"),
+     sites=around([(40.5, 10.45),      # Middle Awash und Gona („Ardi“)
+                   (35.88, 0.88),      # Tugen Hills (Orrorin)
+                   (17.48, 16.25)],    # Toros-Menalla, Tschad (Sahelanthropus)
+                  4.0))
 
 # ============================================================== Jüngste Zeit (Menschen usw.)
 RT = np.concatenate([[0.0], np.logspace(0, np.log10(2.2e6), 460)])  # Jahre vor 2026
@@ -397,15 +542,15 @@ def main():
         if c["region"] is not None:
             w = w * np.array(c["region"])[region]
         if c["box"] is not None:
-            x0, x1, y0, y1 = c["box"]
-            inlon = ((lon0 >= x0) & (lon0 <= x1)) if x1 <= 180 else ((lon0 >= x0) | (lon0 <= x1 - 360))
-            w = w * (inlon & (lat0 >= y0) & (lat0 <= y1))
+            w = w * box_weight(lon0, lat0, c["box"])
+        if c["sites"] is not None:
+            w = w * site_weight(lon0, lat0, c["sites"])
         w = w * (ageq >= t)
         return w
 
     def lost_weight(c, k):
         """Gewicht der heute verschwundenen (subduzierten) Ozeankruste."""
-        if c["sea_w"] == 0 or k == 0 or c["region"] is not None or c["box"] is not None:
+        if c["sea_w"] == 0 or k == 0 or c["region"] is not None or c["box"] is not None or c["sites"] is not None:
             return 0.0
         t = STEPS[k]
         lb = latbin(k)
@@ -437,7 +582,7 @@ def main():
         rate_gt = np.interp(GT, [p[0] for p in c["rate"]], [p[1] for p in c["rate"]], left=0, right=0)
         comps_out.append(dict(id=c["id"], landW=c["land_w"], landFn=LAT_FNS.index(c["land_fn"]),
                               seaW=c["sea_w"], seaFn=LAT_FNS.index(c["sea_fn"]), shelfW=c["shelf_w"],
-                              iceW=c["ice_w"], shelfBoost=c["shelf_boost"], region=c["region"], box=c["box"],
+                              iceW=c["ice_w"], shelfBoost=c["shelf_boost"], region=c["region"], box=c["box"], sites=c["sites"],
                               a=[float(f"{x:.6g}") for x in a], logY=[round(float(np.log10(y)), 5) if y > 0 else -99 for y in Y],
                               logRate=[round(float(np.log10(r)), 5) if r > 0 else -99 for r in rate_gt],
                               total=float(total), shown=float(shown)))
@@ -607,13 +752,6 @@ def main():
         print(f"{id:22s} gesamt {total:9.2e}")
 
     recent("sapiens", rate_sapiens, lambda t: sapiens_shares(t)[0], sapiens_mix, 192026)
-    recent("neandertaler", lambda t: 1000.0 if 40000 <= t <= 300000 else (1000.0 * (t - 39000) / 1000 if 39000 < t < 40000 else 0.0),
-           lambda t: interp_shares(t, [(0, {"Europa": .65, "Vorderasien": .2, "Zentralasien": .1, "Nordasien": .05})]),
-           lambda t: np.array([1, 0, 0, 0.0]), 300000)
-    recent("fruehmenschen", lambda t: 1670.0 if 110000 <= t <= 1.9e6 else 0.0,
-           lambda t: interp_shares(t, [(0, {"Afrika": .5, "Südostasien": .15, "Ostasien": .2, "Südasien": .05,
-                                            "Vorderasien": .05, "Europa": .05})]),
-           lambda t: np.array([1, 0, 0, 0.0]), 1.9e6)
     recent("nutztiere", lambda t: human_pop_total(t) * k_livestock(t), livestock_shares,
            lambda t: np.array([0, 0.4, 0, 0.6]), 10600)
     recent("huehner", lambda t: human_pop_total(t) * k_chicken(t) * (0.08 if YEAR_NOW - t < -1000 else 1.0),
